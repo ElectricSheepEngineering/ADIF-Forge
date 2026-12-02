@@ -23,6 +23,7 @@ export type Edit =
   | { type: "COPY"; targetField: string; sourceField: string }
   | { type: "DERIVE_BAND"; overwrite: boolean }
   | { type: "ADD_FIELD"; name: string }
+  | { type: "RENAME_FIELD"; from: string; to: string; combine: boolean }
   | { type: "CLONE_FIELD"; source: string; name: string }
   | { type: "DROP_FIELD"; name: string }
   | { type: "MOVE_FIELD"; name: string; direction: "left" | "right" }
@@ -192,6 +193,18 @@ export function duplicateIds(log: Log): QsoId[] {
   return ids;
 }
 
+export function sortingAfterFieldRename(
+  sorting: { id: string; desc: boolean }[],
+  from: string,
+  to: string,
+): { id: string; desc: boolean }[] {
+  if (from === to || !sorting.some((item) => item.id === from)) return sorting;
+  if (sorting.some((item) => item.id === to)) {
+    return sorting.filter((item) => item.id !== from);
+  }
+  return sorting.map((item) => (item.id === from ? { id: to, desc: item.desc } : item));
+}
+
 export function apply(log: Log, scope: ReadonlySet<QsoId>, edit: Edit): ApplyResult {
   switch (edit.type) {
     case "SET_CELL":
@@ -232,6 +245,8 @@ export function apply(log: Log, scope: ReadonlySet<QsoId>, edit: Edit): ApplyRes
       }, "BAND"));
     case "ADD_FIELD":
       return ok(addField(log, edit.name));
+    case "RENAME_FIELD":
+      return renameField(log, edit.from, edit.to, edit.combine);
     case "CLONE_FIELD":
       return cloneField(log, edit.source, edit.name);
     case "DROP_FIELD":
@@ -330,14 +345,51 @@ function sanitizeFieldName(name: string): string {
   return name.trim().toUpperCase().replace(/[^A-Z0-9_]/g, "");
 }
 
-const FIELD_TOKEN = /^[A-Z0-9_]+$/;
+const FIELD_NAME = /^[A-Z0-9_]+$/;
+
+function renameField(log: Log, from: string, toRaw: string, combine: boolean): ApplyResult {
+  const trimmed = toRaw.trim();
+  if (!FIELD_NAME.test(trimmed.toUpperCase())) {
+    return { log, error: "Field names are A–Z, 0–9, and underscores" };
+  }
+  const to = trimmed.toUpperCase();
+  if (!log.fields.includes(from)) return { log, error: "That field is not on the log" };
+  if (to === from) return { log };
+  if (log.fields.includes(to)) {
+    if (!combine) return { log, error: "That field already exists" };
+    return { log: combineField(log, from, to) };
+  }
+  const fields = log.fields.map((field) => (field === from ? to : field));
+  const qsos = log.qsos.map((qso) => {
+    if (!Object.prototype.hasOwnProperty.call(qso.fields, from)) return qso;
+    const next = { ...qso.fields };
+    next[to] = next[from];
+    delete next[from];
+    return { ...qso, fields: next };
+  });
+  return { log: { ...log, fields, qsos } };
+}
+
+function combineField(log: Log, from: string, to: string): Log {
+  const fields = log.fields.filter((field) => field !== from);
+  const qsos = log.qsos.map((qso) => {
+    if (!Object.prototype.hasOwnProperty.call(qso.fields, from)) return qso;
+    const next = { ...qso.fields };
+    const incoming = next[from];
+    const existingEmpty = !Object.prototype.hasOwnProperty.call(next, to) || next[to] === "";
+    if (existingEmpty && incoming !== "") next[to] = incoming;
+    delete next[from];
+    return { ...qso, fields: next };
+  });
+  return { ...log, fields, qsos };
+}
 
 function cloneField(log: Log, source: string, name: string): ApplyResult {
   if (!log.fields.includes(source)) {
     return { log, error: "Choose a field that is already on the log" };
   }
   const clean = name.trim().toUpperCase();
-  if (!FIELD_TOKEN.test(clean)) {
+  if (!FIELD_NAME.test(clean)) {
     return { log, error: "Field names are A–Z, 0–9, and underscores" };
   }
   if (log.fields.includes(clean)) {
