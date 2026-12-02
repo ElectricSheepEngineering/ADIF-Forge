@@ -25,6 +25,7 @@ import {
   logWithQsos,
   matchesSearch,
   parseSearch,
+  sortingAfterFieldRename,
   Qso,
   QsoId,
   toAdifDocument,
@@ -60,6 +61,7 @@ export default function App() {
   const [sorting, setSorting] = useState<SortingState>([]);
   const [selected, setSelected] = useState<Record<QsoId, boolean>>({});
   const [editingCell, setEditingCell] = useState<{ id: QsoId; field: string } | null>(null);
+  const [renamingField, setRenamingField] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [editError, setEditError] = useState<string | null>(null);
 
@@ -292,13 +294,76 @@ export default function App() {
       size: 65,
     };
 
+    const commitFieldRename = (from: string, raw: string) => {
+      const proposed = apply(log, new Set(), { type: "RENAME_FIELD", from, to: raw, combine: false });
+      let next = proposed.log;
+      if (proposed.error === "That field already exists") {
+        const accepted = window.confirm(
+          "Combine into the existing field? Values already on the existing field are kept.",
+        );
+        if (!accepted) {
+          setRenamingField(null);
+          return;
+        }
+        const combined = apply(log, new Set(), { type: "RENAME_FIELD", from, to: raw, combine: true });
+        if (combined.error) {
+          setRenamingField(null);
+          setEditError(combined.error);
+          return;
+        }
+        next = combined.log;
+      } else if (proposed.error) {
+        setRenamingField(null);
+        setEditError(proposed.error);
+        return;
+      }
+      setEditError(null);
+      setRenamingField(null);
+      commit(next);
+      setSorting((current) => sortingAfterFieldRename(current, from, raw.trim().toUpperCase()));
+    };
+
     const dataCols: ColumnDef<Qso>[] = log.fields.map((field) => ({
       id: field,
       accessorFn: (row) => row.fields[field] ?? "",
       header: () => (
-        <div className="col-header">
-          <span>{field}</span>
-        </div>
+        renamingField === field ? (
+          <div
+            className="col-header"
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <input
+              autoFocus
+              className="cell-input"
+              defaultValue={field}
+              onFocus={(e) => e.currentTarget.select()}
+              onBlur={(e) => {
+                if (e.currentTarget.dataset.done === "1") return;
+                e.currentTarget.dataset.done = "1";
+                if (e.currentTarget.dataset.cancel === "1") {
+                  setRenamingField(null);
+                  return;
+                }
+                commitFieldRename(field, e.currentTarget.value);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  e.currentTarget.blur();
+                } else if (e.key === "Escape") {
+                  e.preventDefault();
+                  e.currentTarget.dataset.cancel = "1";
+                  e.currentTarget.blur();
+                }
+              }}
+            />
+          </div>
+        ) : (
+          <div className="col-header">
+            <span>{field}</span>
+          </div>
+        )
       ),
       cell: ({ row, getValue }) => {
         const val = String(getValue() ?? "");
@@ -346,7 +411,7 @@ export default function App() {
     }));
 
     return [selectCol, ...dataCols];
-  }, [log, visibleQsos, editingCell, selected, positionOf]);
+  }, [log, visibleQsos, editingCell, selected, positionOf, renamingField]);
 
   const table = useReactTable({
     data: visibleQsos,
@@ -665,6 +730,11 @@ export default function App() {
                   <th
                     key={header.id}
                     onClick={header.column.getToggleSortingHandler()}
+                    onContextMenu={(e) => {
+                      if (header.column.id === "__select") return;
+                      e.preventDefault();
+                      setRenamingField(header.column.id);
+                    }}
                   >
                     {flexRender(header.column.columnDef.header, header.getContext())}
                     {{ asc: " ▲", desc: " ▼" }[header.column.getIsSorted() as string] ?? ""}

@@ -8,6 +8,7 @@ import {
   logStats,
   matchesSearch,
   parseSearch,
+  sortingAfterFieldRename,
   toAdifDocument,
 } from "./log";
 
@@ -227,6 +228,159 @@ describe("ADIF Master log tools", () => {
       byBand: [{ name: "20m", count: 2 }, { name: "40m", count: 1 }],
       byMode: [{ name: "FT8", count: 2 }, { name: "CW", count: 1 }],
     });
+  });
+});
+
+describe("field rename", () => {
+  it("renames a field in place and moves each stored value", () => {
+    const source = doc(
+      [{ CALL: "K1A", COMMENT: "park" }, { CALL: "K2B" }, { CALL: "K3C", COMMENT: "  " }, { CALL: "K4D", COMMENT: "" }],
+      ["CALL", "COMMENT"],
+    );
+    source.headers = { PROGRAMID: "app", APP_NOTE: "keep" };
+    const log = fromAdifDocument(source);
+    const result = apply(log, new Set(), {
+      type: "RENAME_FIELD", from: "COMMENT", to: " notes ", combine: false,
+    });
+    expect(result.error).toBeUndefined();
+    expect(result.log.fields).toEqual(["CALL", "NOTES"]);
+    expect(result.log.headers).toEqual({ PROGRAMID: "app", APP_NOTE: "keep" });
+    expect(result.log.qsos.map((qso) => qso.fields)).toEqual([
+      { CALL: "K1A", NOTES: "park" },
+      { CALL: "K2B" },
+      { CALL: "K3C", NOTES: "  " },
+      { CALL: "K4D", NOTES: "" },
+    ]);
+  });
+
+  it("refuses an illegal field name without changing the log", () => {
+    const log = logWith([{ CALL: "K1A", COMMENT: "park" }]);
+    for (const to of ["MY NAME", "CAFÉ", "", "   "]) {
+      const result = apply(log, new Set(), {
+        type: "RENAME_FIELD", from: "COMMENT", to, combine: false,
+      });
+      expect(result.log).toBe(log);
+      expect(result.error).toBe("Field names are A–Z, 0–9, and underscores");
+    }
+  });
+
+  it("does not change the log when the new name is the same field", () => {
+    const log = logWith([{ CALL: "K1A" }]);
+    const result = apply(log, new Set([log.qsos[0].id]), {
+      type: "RENAME_FIELD", from: "CALL", to: "call", combine: true,
+    });
+    expect(result.error).toBeUndefined();
+    expect(result.log).toBe(log);
+  });
+
+  it("refuses a field that is not on the log", () => {
+    const log = logWith([{ CALL: "K1A" }]);
+    const result = apply(log, new Set(), {
+      type: "RENAME_FIELD", from: "NOTES", to: "COMMENT", combine: false,
+    });
+    expect(result.log).toBe(log);
+    expect(result.error).toBe("That field is not on the log");
+  });
+
+  it("refuses to combine unless asked when the new name is already a QSO field", () => {
+    const log = logWith([{ COMMENT: "keep", NOTES: "move" }]);
+    const result = apply(log, new Set(), {
+      type: "RENAME_FIELD", from: "NOTES", to: "comment", combine: false,
+    });
+    expect(result.log).toBe(log);
+    expect(result.error).toBe("That field already exists");
+  });
+
+  it("keeps a stored value and fills an empty one when combining", () => {
+    const log = fromAdifDocument(doc([
+      { NOTES: "from-notes", COMMENT: "stay", CALL: "K1A" },
+      { NOTES: "fill", COMMENT: "", CALL: "K2B" },
+      { NOTES: "only", CALL: "K3C" },
+      { NOTES: "lose", COMMENT: "  ", CALL: "K4D" },
+      { NOTES: "", CALL: "K5E" },
+      { COMMENT: "", NOTES: "", CALL: "K6F" },
+    ], ["NOTES", "COMMENT", "CALL"]));
+    expect(log.fields).toEqual(["CALL", "COMMENT", "NOTES"]);
+    const result = apply(log, new Set([log.qsos[0].id]), {
+      type: "RENAME_FIELD", from: "NOTES", to: "COMMENT", combine: true,
+    });
+    expect(result.error).toBeUndefined();
+    expect(result.log.fields).toEqual(["CALL", "COMMENT"]);
+    expect(result.log.qsos.map((qso) => qso.fields)).toEqual([
+      { CALL: "K1A", COMMENT: "stay" },
+      { CALL: "K2B", COMMENT: "fill" },
+      { CALL: "K3C", COMMENT: "only" },
+      { CALL: "K4D", COMMENT: "  " },
+      { CALL: "K5E" },
+      { CALL: "K6F", COMMENT: "" },
+    ]);
+  });
+
+  it("renames onto a header field without combining or changing the header", () => {
+    const source = doc([{ COMMENT: "qso" }], ["COMMENT"]);
+    source.headers = { PROGRAMID: "app", APP_NOTE: "keep" };
+    const log = fromAdifDocument(source);
+    const result = apply(log, new Set(), {
+      type: "RENAME_FIELD", from: "COMMENT", to: "PROGRAMID", combine: false,
+    });
+    expect(result.error).toBeUndefined();
+    expect(result.log.headers).toEqual({ PROGRAMID: "app", APP_NOTE: "keep" });
+    expect(result.log.fields).toEqual(["PROGRAMID"]);
+    expect(result.log.qsos[0].fields).toEqual({ PROGRAMID: "qso" });
+  });
+
+  it("stores a name that starts with a digit or an underscore", () => {
+    const log = logWith([{ COMMENT: "x" }]);
+    const result = apply(log, new Set(), {
+      type: "RENAME_FIELD", from: "COMMENT", to: "_2m", combine: false,
+    });
+    expect(result.error).toBeUndefined();
+    expect(result.log.fields).toContain("_2M");
+    expect(result.log.qsos[0].fields._2M).toBe("x");
+    expect(result.log.qsos[0].fields.COMMENT).toBeUndefined();
+  });
+
+  it("changes which QSOs are duplicates when CALL is renamed", () => {
+    const log = logWith([
+      { CALL: "K1A", BAND: "20m", MODE: "FT8", QSO_DATE: "20260101", TIME_ON: "1200" },
+      { CALL: "K1A", BAND: "20m", MODE: "FT8", QSO_DATE: "20260101", TIME_ON: "1200" },
+    ]);
+    expect(duplicateIds(log)).toEqual([log.qsos[1].id]);
+    const renamed = apply(log, new Set(), {
+      type: "RENAME_FIELD", from: "CALL", to: "OPERATOR", combine: false,
+    }).log;
+    expect(renamed.qsos[0].fields.OPERATOR).toBe("K1A");
+    expect(renamed.qsos[0].fields.CALL).toBeUndefined();
+    expect(duplicateIds(renamed)).toEqual([]);
+  });
+});
+
+describe("sorting after a field rename", () => {
+  it("keeps a grid sorted by the renamed field under the new name", () => {
+    const sorting = [{ id: "NOTES", desc: false }, { id: "CALL", desc: true }];
+    expect(sortingAfterFieldRename(sorting, "NOTES", "COMMENT")).toEqual([
+      { id: "COMMENT", desc: false },
+      { id: "CALL", desc: true },
+    ]);
+  });
+
+  it("keeps the surviving field's direction when the grid sorts by both combined fields", () => {
+    expect(sortingAfterFieldRename(
+      [{ id: "COMMENT", desc: false }, { id: "NOTES", desc: true }],
+      "NOTES",
+      "COMMENT",
+    )).toEqual([{ id: "COMMENT", desc: false }]);
+    expect(sortingAfterFieldRename(
+      [{ id: "NOTES", desc: true }, { id: "COMMENT", desc: false }],
+      "NOTES",
+      "COMMENT",
+    )).toEqual([{ id: "COMMENT", desc: false }]);
+  });
+
+  it("leaves the sort list unchanged when the renamed field is not a separate key", () => {
+    const sorting = [{ id: "CALL", desc: true }];
+    expect(sortingAfterFieldRename(sorting, "NOTES", "COMMENT")).toBe(sorting);
+    expect(sortingAfterFieldRename(sorting, "CALL", "CALL")).toBe(sorting);
   });
 });
 
