@@ -384,6 +384,98 @@ describe("sorting after a field rename", () => {
   });
 });
 
+describe("field clone", () => {
+  it("copies every QSO immediately after the source even when scope is one QSO", () => {
+    const log = logWith([
+      { CALL: "K1A", NOTES: "park" },
+      { CALL: "K2B", NOTES: "   " },
+      { CALL: "K3C", NOTES: "" },
+      { CALL: "K4D" },
+    ]);
+    const result = apply(log, new Set([log.qsos[0].id]), {
+      type: "CLONE_FIELD", source: "NOTES", name: "NOTES_2",
+    });
+    expect(result.error).toBeUndefined();
+    expect(result.log.fields).toEqual(["CALL", "NOTES", "NOTES_2"]);
+    expect(result.log.qsos.map((qso) => qso.fields.NOTES_2)).toEqual(["park", "   ", "", undefined]);
+    expect(result.log.qsos[3].fields).not.toHaveProperty("NOTES_2");
+    expect(result.log.qsos.map((qso) => qso.fields.NOTES)).toEqual(["park", "   ", "", undefined]);
+    expect(result.log.qsos.map((qso) => qso.id)).toEqual(log.qsos.map((qso) => qso.id));
+    expect(result.log.headers).toEqual({ APP_NOTE: "keep" });
+  });
+
+  it("adds an empty field immediately after a source that has no values", () => {
+    const log = fromAdifDocument(doc([{ CALL: "K1A" }], ["CALL", "NOTES"]));
+    const result = apply(log, new Set(), {
+      type: "CLONE_FIELD", source: "NOTES", name: "NOTES_2",
+    });
+    expect(result.error).toBeUndefined();
+    expect(result.log.fields).toEqual(["CALL", "NOTES", "NOTES_2"]);
+    expect(result.log.qsos[0].fields).toEqual({ CALL: "K1A" });
+    expect(result.log).not.toBe(log);
+  });
+
+  it("stores a trimmed name in uppercase", () => {
+    const log = logWith([{ CALL: "K1A", NOTES: "park" }]);
+    const result = apply(log, new Set(), {
+      type: "CLONE_FIELD", source: "NOTES", name: "  notes_2  ",
+    });
+    expect(result.error).toBeUndefined();
+    expect(result.log.fields).toEqual(["CALL", "NOTES", "NOTES_2"]);
+    expect(result.log.qsos[0].fields.NOTES_2).toBe("park");
+  });
+
+  it("refuses a name that is not one token of letters, digits, and underscores", () => {
+    const log = logWith([{ CALL: "K1A", NOTES: "park" }]);
+    for (const name of ["MY NAME", "CAFÉ", "", "   ", "NOTES,2", "NO-TE"]) {
+      const result = apply(log, new Set(), { type: "CLONE_FIELD", source: "NOTES", name });
+      expect(result.log).toBe(log);
+      expect(result.error).toBe("Field names are A–Z, 0–9, and underscores");
+    }
+  });
+
+  it("refuses a source that is not already on the log", () => {
+    const log = logWith([{ CALL: "K1A", NOTES: "park" }]);
+    const result = apply(log, new Set(), {
+      type: "CLONE_FIELD", source: "MY_GRIDSQUARE", name: "NOTES_2",
+    });
+    expect(result.log).toBe(log);
+    expect(result.error).toBe("Choose a field that is already on the log");
+  });
+
+  it("refuses a name that is already a QSO field, including the source in another case", () => {
+    const log = logWith([{ CALL: "K1A", NOTES: "park" }]);
+    for (const name of ["call", "CALL", "notes"]) {
+      const result = apply(log, new Set(), { type: "CLONE_FIELD", source: "NOTES", name });
+      expect(result.log).toBe(log);
+      expect(result.error).toBe("That field already exists");
+    }
+  });
+
+  it("leaves a header field of the same name unchanged", () => {
+    const log = logWith([{ CALL: "K1A", NOTES: "park" }]);
+    const result = apply(log, new Set(), {
+      type: "CLONE_FIELD", source: "NOTES", name: "app_note",
+    });
+    expect(result.error).toBeUndefined();
+    expect(result.log.headers).toBe(log.headers);
+    expect(result.log.headers).toEqual({ APP_NOTE: "keep" });
+    expect(result.log.fields).toEqual(["CALL", "NOTES", "APP_NOTE"]);
+    expect(result.log.qsos[0].fields.APP_NOTE).toBe("park");
+    expect(result.log.qsos[0].fields.NOTES).toBe("park");
+  });
+
+  it("accepts a name that starts with a digit or an underscore and inserts it after the source", () => {
+    const log = logWith([{ CALL: "K1A", NOTES: "park" }]);
+    const first = apply(log, new Set(), { type: "CLONE_FIELD", source: "NOTES", name: "2m" }).log;
+    expect(first.fields).toEqual(["CALL", "NOTES", "2M"]);
+    const second = apply(first, new Set(), { type: "CLONE_FIELD", source: "NOTES", name: "_alt" }).log;
+    expect(second.fields).toEqual(["CALL", "NOTES", "_ALT", "2M"]);
+    expect(second.qsos[0].fields["2M"]).toBe("park");
+    expect(second.qsos[0].fields._ALT).toBe("park");
+  });
+});
+
 describe("empty log", () => {
   it("starts with the starter fields", () => {
     expect(emptyLog().fields).toEqual([

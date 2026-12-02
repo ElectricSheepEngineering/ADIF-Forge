@@ -30,6 +30,7 @@ import {
   QsoId,
   toAdifDocument,
 } from "./logbook/log";
+import { adifSaveDefaultPath, adifSaveSuccess } from "./logbook/saveTarget";
 import "./App.css";
 
 type Scope = "FILTERED" | "SELECTED" | "ALL";
@@ -77,6 +78,7 @@ export default function App() {
   const [findText, setFindText] = useState("");
   const [replaceText, setReplaceText] = useState("");
   const [newColName, setNewColName] = useState("");
+  const [cloneFieldName, setCloneFieldName] = useState("");
   const [overwriteBand, setOverwriteBand] = useState(false);
 
   const parsedFilter = parseSearch(globalFilter);
@@ -233,18 +235,37 @@ export default function App() {
   };
 
   const handleSave = async (saveAs = false) => {
-    let target = filePath;
-    if (!target || saveAs) {
+    const fromDialog = saveAs || filePath === null;
+    let chosenPath = filePath;
+    if (fromDialog) {
       const chosen = await save({
         filters: [{ name: "ADIF Log", extensions: ["adi", "adif"] }],
-        defaultPath: "logbook_edited.adi",
+        defaultPath: adifSaveDefaultPath(filePath),
       });
       if (!chosen) return;
-      target = chosen;
-      setFilePath(chosen);
-      setRecent(rememberRecent(chosen));
+      chosenPath = chosen;
     }
-    await invoke("save_adif_file", { path: target, doc: toAdifDocument(log) });
+    if (!chosenPath) return;
+    try {
+      await invoke("save_adif_file", { path: chosenPath, doc: toAdifDocument(log) });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : typeof err === "string" ? err : "";
+      setEditError(message || "Could not save");
+      return;
+    }
+    const next = adifSaveSuccess({
+      openPath: filePath,
+      recent,
+      chosenPath,
+      fromDialog,
+    });
+    setEditError(null);
+    setFilePath(next.openPath);
+    if (next.recent !== recent) {
+      const remembered = [...next.recent];
+      localStorage.setItem(RECENT_KEY, JSON.stringify(remembered));
+      setRecent(remembered);
+    }
   };
 
   const handleExportCsv = async () => {
@@ -438,6 +459,9 @@ export default function App() {
           </button>
           <button onClick={() => handleSave(false)} title="Save ADIF">
             <Save size={16} /> Save
+          </button>
+          <button onClick={() => handleSave(true)} title="Save As">
+            <Save size={16} /> Save As
           </button>
           <button onClick={handleExportCsv} title="Export CSV">
             <FileSpreadsheet size={16} /> CSV
@@ -659,6 +683,26 @@ export default function App() {
                   if (added) setTargetCol(added);
                   setNewColName("");
                 }}>Add Columns</button>
+                <span className="toolbar-divider" />
+                <input
+                  placeholder="Clone field name"
+                  value={cloneFieldName}
+                  onChange={(e) => setCloneFieldName(e.target.value)}
+                />
+                <button onClick={() => {
+                  const result = apply(log, new Set(), {
+                    type: "CLONE_FIELD", source: targetCol, name: cloneFieldName,
+                  });
+                  if (result.error) {
+                    setEditError(result.error);
+                    return;
+                  }
+                  const added = result.log.fields.find((field) => !log.fields.includes(field));
+                  commit(result.log);
+                  setCloneFieldName("");
+                  if (added) setTargetCol(added);
+                  setEditError(null);
+                }}>Field clone</button>
                 <button onClick={() => applyEdit(new Set(), { type: "MOVE_FIELD", name: targetCol, direction: "left" })}>Move left</button>
                 <button onClick={() => applyEdit(new Set(), { type: "MOVE_FIELD", name: targetCol, direction: "right" })}>Move right</button>
                 <input
