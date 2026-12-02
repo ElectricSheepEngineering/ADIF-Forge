@@ -50,7 +50,7 @@ npm run tauri dev
 
 ## Usage
 
-Open an `.adi` or `.adif` file, or start from the empty log and add QSOs. **Save** writes the open log back to ADIF. The first save asks for a path. **Merge** appends the QSOs from another ADIF file. **CSV** writes the whole log as comma-separated values.
+Open an `.adi` or `.adif` file, or start from the empty log and add QSOs. **Save** writes the open log back to ADIF. The first save asks for a path. **Save As** asks for a path, writes the whole log, and that path becomes the open file; a later **Save** overwrites it. **Merge** appends the QSOs from another ADIF file. **CSV** writes the whole log as comma-separated values.
 
 Double-click a cell to edit it. Enter keeps the value. Escape leaves the cell unchanged. Click a field name to sort. The search box hides QSOs that do not match. Type the text as it appears, or use `/pattern/` or `/pattern/i` for a regular expression.
 
