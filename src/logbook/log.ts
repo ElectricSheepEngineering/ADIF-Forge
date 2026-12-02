@@ -23,6 +23,7 @@ export type Edit =
   | { type: "COPY"; targetField: string; sourceField: string }
   | { type: "DERIVE_BAND"; overwrite: boolean }
   | { type: "ADD_FIELD"; name: string }
+  | { type: "CLONE_FIELD"; source: string; name: string }
   | { type: "DROP_FIELD"; name: string }
   | { type: "MOVE_FIELD"; name: string; direction: "left" | "right" }
   | { type: "SPLIT_FIELD"; field: string; separator: string; into: string }
@@ -231,6 +232,8 @@ export function apply(log: Log, scope: ReadonlySet<QsoId>, edit: Edit): ApplyRes
       }, "BAND"));
     case "ADD_FIELD":
       return ok(addField(log, edit.name));
+    case "CLONE_FIELD":
+      return cloneField(log, edit.source, edit.name);
     case "DROP_FIELD":
       return ok(dropField(log, edit.name));
     case "MOVE_FIELD":
@@ -325,6 +328,29 @@ function mapScoped(
 
 function sanitizeFieldName(name: string): string {
   return name.trim().toUpperCase().replace(/[^A-Z0-9_]/g, "");
+}
+
+const FIELD_TOKEN = /^[A-Z0-9_]+$/;
+
+function cloneField(log: Log, source: string, name: string): ApplyResult {
+  if (!log.fields.includes(source)) {
+    return { log, error: "Choose a field that is already on the log" };
+  }
+  const clean = name.trim().toUpperCase();
+  if (!FIELD_TOKEN.test(clean)) {
+    return { log, error: "Field names are A–Z, 0–9, and underscores" };
+  }
+  if (log.fields.includes(clean)) {
+    return { log, error: "That field already exists" };
+  }
+  const index = log.fields.indexOf(source);
+  const fields = [...log.fields];
+  fields.splice(index + 1, 0, clean);
+  const qsos = log.qsos.map((qso) => {
+    if (!Object.prototype.hasOwnProperty.call(qso.fields, source)) return qso;
+    return { ...qso, fields: { ...qso.fields, [clean]: qso.fields[source] } };
+  });
+  return { log: { ...log, fields, qsos } };
 }
 
 function addField(log: Log, name: string): Log {
