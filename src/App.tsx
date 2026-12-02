@@ -75,6 +75,7 @@ export default function App() {
   const [findText, setFindText] = useState("");
   const [replaceText, setReplaceText] = useState("");
   const [newColName, setNewColName] = useState("");
+  const [cloneFieldName, setCloneFieldName] = useState("");
   const [overwriteBand, setOverwriteBand] = useState(false);
 
   const parsedFilter = parseSearch(globalFilter);
@@ -594,6 +595,26 @@ export default function App() {
                   if (added) setTargetCol(added);
                   setNewColName("");
                 }}>Add Columns</button>
+                <span className="toolbar-divider" />
+                <input
+                  placeholder="Clone field name"
+                  value={cloneFieldName}
+                  onChange={(e) => setCloneFieldName(e.target.value)}
+                />
+                <button onClick={() => {
+                  const result = apply(log, new Set(), {
+                    type: "CLONE_FIELD", source: targetCol, name: cloneFieldName,
+                  });
+                  if (result.error) {
+                    setEditError(result.error);
+                    return;
+                  }
+                  const added = result.log.fields.find((field) => !log.fields.includes(field));
+                  commit(result.log);
+                  setCloneFieldName("");
+                  if (added) setTargetCol(added);
+                  setEditError(null);
+                }}>Field clone</button>
                 <button onClick={() => applyEdit(new Set(), { type: "MOVE_FIELD", name: targetCol, direction: "left" })}>Move left</button>
                 <button onClick={() => applyEdit(new Set(), { type: "MOVE_FIELD", name: targetCol, direction: "right" })}>Move right</button>
                 <input
