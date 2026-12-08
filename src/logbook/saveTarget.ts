@@ -6,9 +6,13 @@ export function adifSaveDefaultPath(openPath: string | null): string {
 export function adifSaveSuccess(input: {
   openPath: string | null;
   recent: readonly string[];
-  chosenPath: string;
+  chosenPath: string | null;
   fromDialog: boolean;
-}): { openPath: string; recent: readonly string[] } {
+  succeeded: boolean;
+}): { openPath: string | null; recent: readonly string[] } {
+  if (!input.succeeded || input.chosenPath === null) {
+    return { openPath: input.openPath, recent: input.recent };
+  }
   if (!input.fromDialog || input.openPath === input.chosenPath) {
     return { openPath: input.openPath ?? input.chosenPath, recent: input.recent };
   }

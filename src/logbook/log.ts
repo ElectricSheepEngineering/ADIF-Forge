@@ -350,16 +350,23 @@ function sanitizeFieldName(name: string): string {
 
 const FIELD_NAME = /^[A-Z0-9_]+$/;
 
+export function renameNeedsCombine(log: Log, from: string, toRaw: string): boolean {
+  const to = canonicalFieldName(toRaw);
+  return to !== null && to !== from && log.fields.includes(to);
+}
+
+function canonicalFieldName(raw: string): string | null {
+  const name = raw.trim().toUpperCase();
+  return FIELD_NAME.test(name) ? name : null;
+}
+
 function renameField(log: Log, from: string, toRaw: string, combine: boolean): ApplyResult {
-  const trimmed = toRaw.trim();
-  if (!FIELD_NAME.test(trimmed.toUpperCase())) {
-    return { log, error: "Field names are A–Z, 0–9, and underscores" };
-  }
-  const to = trimmed.toUpperCase();
+  const to = canonicalFieldName(toRaw);
+  if (!to) return { log, error: "Field names are A–Z, 0–9, and underscores" };
   if (!log.fields.includes(from)) return { log, error: "That field is not on the log" };
   if (to === from) return { log };
   if (log.fields.includes(to)) {
-    if (!combine) return { log, error: "That field already exists" };
+    if (!combine) return { log };
     return { log: combineField(log, from, to) };
   }
   const fields = log.fields.map((field) => (field === from ? to : field));

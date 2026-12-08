@@ -299,13 +299,13 @@ describe("field rename", () => {
     expect(result.error).toBe("That field is not on the log");
   });
 
-  it("refuses to combine unless asked when the new name is already a QSO field", () => {
+  it("leaves the log unchanged and reports no error when a combine is not accepted", () => {
     const log = logWith([{ COMMENT: "keep", NOTES: "move" }]);
     const result = apply(log, new Set(), {
       type: "RENAME_FIELD", from: "NOTES", to: "comment", combine: false,
     });
     expect(result.log).toBe(log);
-    expect(result.error).toBe("That field already exists");
+    expect(result.error).toBeUndefined();
   });
 
   it("keeps a stored value and fills an empty one when combining", () => {

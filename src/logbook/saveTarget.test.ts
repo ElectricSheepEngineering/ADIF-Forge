@@ -12,6 +12,58 @@ describe("ADIF save default path", () => {
 });
 
 describe("ADIF save success", () => {
+  it("keeps the open path and does not remember a path when the dialog is cancelled", () => {
+    const recent = ["/logs/station.adi"];
+    const result = adifSaveSuccess({
+      openPath: "/logs/station.adi",
+      recent,
+      chosenPath: null,
+      fromDialog: true,
+      succeeded: false,
+    });
+    expect(result.openPath).toBe("/logs/station.adi");
+    expect(result.recent).toBe(recent);
+  });
+
+  it("keeps the open path and does not remember a path when Save As fails", () => {
+    const recent = ["/logs/station.adi"];
+    const result = adifSaveSuccess({
+      openPath: "/logs/station.adi",
+      recent,
+      chosenPath: "/logs/copy.adi",
+      fromDialog: true,
+      succeeded: false,
+    });
+    expect(result.openPath).toBe("/logs/station.adi");
+    expect(result.recent).toBe(recent);
+  });
+
+  it("keeps no open path and does not remember a path when the first Save fails", () => {
+    const recent = ["/logs/older.adi"];
+    const result = adifSaveSuccess({
+      openPath: null,
+      recent,
+      chosenPath: "/logs/new.adi",
+      fromDialog: true,
+      succeeded: false,
+    });
+    expect(result.openPath).toBeNull();
+    expect(result.recent).toBe(recent);
+  });
+
+  it("keeps the open path and does not remember a path when an overwrite fails", () => {
+    const recent = ["/logs/station.adi"];
+    const result = adifSaveSuccess({
+      openPath: "/logs/station.adi",
+      recent,
+      chosenPath: "/logs/station.adi",
+      fromDialog: false,
+      succeeded: false,
+    });
+    expect(result.openPath).toBe("/logs/station.adi");
+    expect(result.recent).toBe(recent);
+  });
+
   it("keeps the open path and the recent list when overwriting", () => {
     const recent = ["/logs/older.adi", "/logs/station.adi", "/logs/other.adi"];
     const result = adifSaveSuccess({
@@ -19,6 +71,7 @@ describe("ADIF save success", () => {
       recent,
       chosenPath: "/logs/station.adi",
       fromDialog: false,
+      succeeded: true,
     });
     expect(result.openPath).toBe("/logs/station.adi");
     expect(result.recent).toEqual(["/logs/older.adi", "/logs/station.adi", "/logs/other.adi"]);
@@ -32,6 +85,7 @@ describe("ADIF save success", () => {
       recent,
       chosenPath: "/logs/station.adi",
       fromDialog: true,
+      succeeded: true,
     });
     expect(result.openPath).toBe("/logs/station.adi");
     expect(result.recent).toEqual(["/logs/older.adi", "/logs/station.adi"]);
@@ -45,6 +99,7 @@ describe("ADIF save success", () => {
       recent,
       chosenPath: "/logs/copy.adi",
       fromDialog: true,
+      succeeded: true,
     });
     expect(result.openPath).toBe("/logs/copy.adi");
     expect(result.recent).toEqual(["/logs/copy.adi", "/logs/station.adi", "/logs/older.adi"]);
@@ -57,6 +112,7 @@ describe("ADIF save success", () => {
       recent,
       chosenPath: "/logs/new.adi",
       fromDialog: true,
+      succeeded: true,
     });
     expect(result.openPath).toBe("/logs/new.adi");
     expect(result.recent).toEqual(["/logs/new.adi", "/logs/older.adi", "/logs/other.adi"]);
@@ -78,6 +134,7 @@ describe("ADIF save success", () => {
       recent,
       chosenPath: "/logs/9.adi",
       fromDialog: true,
+      succeeded: true,
     });
     expect(result.recent).toEqual([
       "/logs/9.adi",
@@ -107,6 +164,7 @@ describe("ADIF save success", () => {
       recent,
       chosenPath: "/logs/8.adi",
       fromDialog: true,
+      succeeded: true,
     });
     expect(result.openPath).toBe("/logs/8.adi");
     expect(result.recent).toEqual([

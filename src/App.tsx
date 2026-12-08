@@ -25,6 +25,7 @@ import {
   logWithQsos,
   matchesSearch,
   parseSearch,
+  renameNeedsCombine,
   sortingAfterFieldRename,
   Qso,
   QsoId,
@@ -236,30 +237,32 @@ export default function App() {
 
   const handleSave = async (saveAs = false) => {
     const fromDialog = saveAs || filePath === null;
-    let chosenPath = filePath;
+    let chosenPath: string | null = fromDialog ? null : filePath;
     if (fromDialog) {
       const chosen = await save({
         filters: [{ name: "ADIF Log", extensions: ["adi", "adif"] }],
         defaultPath: adifSaveDefaultPath(filePath),
       });
-      if (!chosen) return;
-      chosenPath = chosen;
+      chosenPath = typeof chosen === "string" ? chosen : null;
     }
-    if (!chosenPath) return;
-    try {
-      await invoke("save_adif_file", { path: chosenPath, doc: toAdifDocument(log) });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : typeof err === "string" ? err : "";
-      setEditError(message || "Could not save");
-      return;
+    let succeeded = false;
+    if (chosenPath) {
+      try {
+        await invoke("save_adif_file", { path: chosenPath, doc: toAdifDocument(log) });
+        succeeded = true;
+      } catch (err) {
+        const message = err instanceof Error ? err.message : typeof err === "string" ? err : "";
+        setEditError(message || "Could not save");
+      }
     }
     const next = adifSaveSuccess({
       openPath: filePath,
       recent,
       chosenPath,
       fromDialog,
+      succeeded,
     });
-    setEditError(null);
+    if (succeeded) setEditError(null);
     setFilePath(next.openPath);
     if (next.recent !== recent) {
       const remembered = [...next.recent];
@@ -316,9 +319,8 @@ export default function App() {
     };
 
     const commitFieldRename = (from: string, raw: string) => {
-      const proposed = apply(log, new Set(), { type: "RENAME_FIELD", from, to: raw, combine: false });
-      let next = proposed.log;
-      if (proposed.error === "That field already exists") {
+      const combine = renameNeedsCombine(log, from, raw);
+      if (combine) {
         const accepted = window.confirm(
           "Combine into the existing field? Values already on the existing field are kept.",
         );
@@ -326,18 +328,14 @@ export default function App() {
           setRenamingField(null);
           return;
         }
-        const combined = apply(log, new Set(), { type: "RENAME_FIELD", from, to: raw, combine: true });
-        if (combined.error) {
-          setRenamingField(null);
-          setEditError(combined.error);
-          return;
-        }
-        next = combined.log;
-      } else if (proposed.error) {
+      }
+      const proposed = apply(log, new Set(), { type: "RENAME_FIELD", from, to: raw, combine });
+      if (proposed.error) {
         setRenamingField(null);
         setEditError(proposed.error);
         return;
       }
+      const next = proposed.log;
       setEditError(null);
       setRenamingField(null);
       commit(next);
