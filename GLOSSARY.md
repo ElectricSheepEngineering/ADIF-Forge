@@ -16,6 +16,22 @@ _Avoid_: row, record, entry
 A named ADIF value, on a QSO or in the header.
 _Avoid_: column, tag, property
 
+**Field rename**:
+Giving a QSO field a new name. The field stays the same field.
+_Avoid_: column rename, retag
+
+**Combine**:
+A field rename into a field that already exists, leaving one field.
+_Avoid_: merge, fold
+
+**Copy**:
+Writing one QSO field's values onto another QSO field for the current scope.
+_Avoid_: clone, duplicate
+
+**Field clone**:
+A new QSO field that starts with the same values as an existing QSO field.
+_Avoid_: column duplication, duplicate, copy
+
 **Header**:
 The preamble of a log before the first QSO: free text and header fields, ending at the end-of-header marker.
 _Avoid_: preamble, file header
