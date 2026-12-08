@@ -6,7 +6,7 @@ ADIF Forge is a bulk editor for an amateur radio log stored as ADIF. Open a log,
 
 ### Download a release
 
-Each git tag builds standalone executables and attaches them to that tag's GitHub release. Download the file for your machine:
+Each published version attaches standalone executables to that version's GitHub release. Download the file for your machine:
 
 | System | Asset |
 | --- | --- |
@@ -47,6 +47,22 @@ npm run tauri dev
 ```
 
 `npm run tauri dev` starts the desktop app with a live frontend. `npm test` runs the logbook tests. `npm run tauri build` produces a release build for the current machine.
+
+## Releases
+
+[release-please](https://github.com/googleapis/release-please) cuts versions from [Conventional Commits](https://www.conventionalcommits.org/) on `master`.
+
+- `fix:` bumps the patch version.
+- `feat:` bumps the minor version.
+- `feat!:` or a `BREAKING CHANGE:` footer bumps the major version.
+
+`chore:`, `docs:`, `refactor:`, `test:`, and `ci:` do not cut a release on their own. Every commit on `master` still needs a conventional subject.
+
+release-please opens one pull request from `release-please--branches--master`. That pull request bumps `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, and `src-tauri/tauri.conf.json`, and it updates `CHANGELOG.md`. Merging it to `master` creates a draft GitHub release and a tag such as `0.2.0`, with no `v` prefix. The release workflow then builds the four executables, attaches them to that draft, and publishes it.
+
+That build runs only in the `master` workflow run that created the release. Pushes to `release-please--branches--master` do not build, and the tag push does not start a second build.
+
+In the repository settings, **Allow GitHub Actions to create and approve pull requests** must be enabled so release-please can open the version pull request. The last released version recorded for this setup is `0.1.1`. The next `feat:` commits already on `master` will propose `0.2.0`.
 
 ## Usage
 

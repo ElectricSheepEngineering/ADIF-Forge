@@ -1,61 +1,70 @@
 name: Release
 
-# A tag push is its own ref update. Listening only to tags means a push that
-# updates a branch and a tag together starts this workflow for the tag and
-# does not start a build of the branch. The job condition repeats that check.
+# Push to master only. release-please keeps its version-bump pull request on
+# release-please--branches--master; that branch is not a trigger, so it does
+# not build. The binary jobs run in this same master run, and only after
+# release-please has created a release. The tag it creates is not a trigger
+# either: a tag trigger would start a second build of the same commit.
 on:
   push:
-    tags:
-      - "*"
+    branches:
+      - master
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
 jobs:
-  prepare:
-    if: github.ref_type == 'tag'
+  release-please:
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     outputs:
-      release_id: ${{ steps.create.outputs.release_id }}
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+      sha: ${{ steps.release.outputs.sha }}
+      upload_url: ${{ steps.release.outputs.upload_url }}
     steps:
-      - name: Create a draft release
-        id: create
+      - name: Open the release pull request or cut the release
+        id: release
+        uses: googleapis/release-please-action@v4
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  prepare:
+    needs: release-please
+    if: github.ref == 'refs/heads/master' && needs.release-please.result == 'success' && needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      release_id: ${{ steps.draft.outputs.release_id }}
+    steps:
+      - name: Use the draft release
+        id: draft
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UPLOAD_URL: ${{ needs.release-please.outputs.upload_url }}
         run: |
           set -euo pipefail
-          tag="${{ github.ref_name }}"
-          repo="${{ github.repository }}"
-          # Use the API directly. gh release create looks for a local git checkout,
-          # and this job does not have one.
-          if id_and_draft=$(gh api "repos/${repo}/releases/tags/${tag}" --jq '"\(.id) \(.draft)"' 2>/tmp/gh-err); then
-            id="${id_and_draft%% *}"
-            draft="${id_and_draft##* }"
-            if [ "$draft" != "true" ]; then
-              echo "Release ${tag} is already published. An immutable release cannot accept more assets."
-              exit 1
-            fi
-          else
-            if ! grep -q 'Not Found' /tmp/gh-err; then
-              cat /tmp/gh-err >&2
-              exit 1
-            fi
-            id=$(gh api --method POST "repos/${repo}/releases" \
-              -f tag_name="$tag" \
-              -f target_commitish="${{ github.sha }}" \
-              -f name="ADIF Forge ${tag}" \
-              -f body="Standalone executables built from this tag." \
-              -F draft=true \
-              --jq .id)
+          id=$(printf '%s\n' "$UPLOAD_URL" | sed -n 's|.*/releases/\([0-9][0-9]*\)/assets.*|\1|p')
+          if [ -z "$id" ]; then
+            echo "release-please did not return a draft release to upload into."
+            exit 1
+          fi
+          draft=$(gh api "repos/${{ github.repository }}/releases/${id}" --jq .draft)
+          if [ "$draft" != "true" ]; then
+            echo "Release ${id} is already published. An immutable release cannot accept more assets."
+            exit 1
           fi
           echo "release_id=${id}" >> "$GITHUB_OUTPUT"
 
   release:
-    needs: prepare
-    if: github.ref_type == 'tag'
+    needs: [release-please, prepare]
+    if: github.ref == 'refs/heads/master' && needs.release-please.outputs.release_created == 'true' && needs.prepare.result == 'success'
     permissions:
       contents: write
     strategy:
@@ -72,10 +81,10 @@ jobs:
             args: --no-bundle
     runs-on: ${{ matrix.platform }}
     steps:
-      - name: Checkout the tagged commit
+      - name: Checkout the release commit
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.ref }}
+          ref: ${{ needs.release-please.outputs.sha }}
 
       - name: Install Linux system dependencies
         if: matrix.platform == 'ubuntu-22.04'
@@ -118,8 +127,8 @@ jobs:
           args: ${{ matrix.args }}
 
   publish:
-    needs: [prepare, release]
-    if: github.ref_type == 'tag'
+    needs: [release-please, prepare, release]
+    if: github.ref == 'refs/heads/master' && needs.release-please.outputs.release_created == 'true' && needs.release.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -127,8 +136,10 @@ jobs:
       - name: Publish the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
         run: |
           gh api --method PATCH \
             "repos/${{ github.repository }}/releases/${{ needs.prepare.outputs.release_id }}" \
+            -f name="ADIF Forge ${TAG}" \
             -F draft=false \
             --jq .html_url
