@@ -209,14 +209,16 @@ export function apply(log: Log, scope: ReadonlySet<QsoId>, edit: Edit): ApplyRes
   switch (edit.type) {
     case "SET_CELL":
       return ok(mapScoped(log, scope, (fields) => {
-        if ((fields[edit.field] ?? "") === edit.value) return null;
-        return { ...fields, [edit.field]: edit.value };
+        const value = edit.value.toUpperCase();
+        if ((fields[edit.field] ?? "") === value) return null;
+        return { ...fields, [edit.field]: value };
       }));
     case "FILL":
       return ok(mapScoped(log, scope, (fields) => {
+        const value = edit.value.toUpperCase();
         if (edit.onlyEmpty && (fields[edit.field] ?? "").trim()) return null;
-        if ((fields[edit.field] ?? "") === edit.value) return null;
-        return { ...fields, [edit.field]: edit.value };
+        if ((fields[edit.field] ?? "") === value) return null;
+        return { ...fields, [edit.field]: value };
       }, edit.field));
     case "REPLACE":
       return replaceField(log, scope, edit.field, edit.find, edit.replace);
@@ -310,11 +312,12 @@ function replaceField(
   const parsed = parseSearch(find);
   if (parsed.kind === "invalid") return { log, error: parsed.message };
   if (parsed.kind === "empty") return { log };
+  const text = replacement.toUpperCase();
   return ok(mapScoped(log, scope, (fields) => {
     const current = fields[field] ?? "";
     const updated = parsed.kind === "literal"
-      ? current.split(parsed.text).join(replacement)
-      : current.replace(new RegExp(parsed.source, parsed.flags.includes("i") ? "gi" : "g"), () => replacement);
+      ? current.split(parsed.text).join(text)
+      : current.replace(new RegExp(parsed.source, parsed.flags.includes("i") ? "gi" : "g"), () => text);
     if (updated === current) return null;
     return { ...fields, [field]: updated };
   }));

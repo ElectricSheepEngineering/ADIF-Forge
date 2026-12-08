@@ -52,17 +52,17 @@ npm run tauri dev
 
 Open an `.adi` or `.adif` file, or start from the empty log and add QSOs. **Save** writes the open log back to ADIF. The first save asks for a path. **Save As** asks for a path, writes the whole log, and that path becomes the open file; a later **Save** overwrites it. **Merge** appends the QSOs from another ADIF file. **CSV** writes the whole log as comma-separated values.
 
-Double-click a cell to edit it. Enter keeps the value. Escape leaves the cell unchanged. Click a field name to sort. The search box hides QSOs that do not match. Type the text as it appears, or use `/pattern/` or `/pattern/i` for a regular expression.
+Double-click a cell to edit it. Enter keeps the value in uppercase. Escape leaves the cell unchanged. Click a field name to sort. The search box hides QSOs that do not match. Type the text as it appears, or use `/pattern/` or `/pattern/i` for a regular expression.
 
 Checkboxes select QSOs. Bulk edits use a scope: the QSOs the grid is showing, the selected QSOs, or every QSO.
 
 - **New QSO** appends a contact dated now.
 - **Find Dupes** selects later QSOs that share callsign, band, mode, date, and the hour and minute of start time with an earlier QSO. The earliest QSO in that run is left unselected. A QSO with no callsign is not a duplicate.
 - **Delete** removes the selected QSOs.
-- **Fill / Case** writes one value into a field, optionally only where that field is empty, or changes the field to upper or lower case.
-- **Find & Replace** replaces text in one field. The find box accepts plain text or `/pattern/`.
+- **Fill / Case** writes one uppercase value into a field, optionally only where that field is empty, or changes the field to upper or lower case.
+- **Find & Replace** replaces text in one field. The replacement is stored in uppercase. The find box accepts plain text or `/pattern/`.
 - **Derive / Copy Field** fills `BAND` from `FREQ`, fills a typical `FREQ` from `BAND`, copies one field into another, sets `TIME_OFF` from `TIME_ON`, or rewrites short `TIME_ON` and `TIME_OFF` values as six-digit times.
-- **Columns** adds, reorders, splits, or drops fields, and a field can be cloned under a new name. Dropping a field removes it from every QSO.
+- **Columns** adds, reorders, splits, or drops fields, and a field can be cloned under a new name. A field name is stored in uppercase. Dropping a field removes it from every QSO.
 - **Tools**, in the status bar, sorts by date and time, duplicates or moves selected QSOs, selects every QSO that matches the search, saves or splits off the selection, copies ADIF or CSV, pastes ADIF from the clipboard, and reloads the file. It also shows counts by band and mode.
 
 Undo and redo cover the last edits of this session. Parser warnings, such as a field with a bad length, appear above the grid. The rest of the file still loads.

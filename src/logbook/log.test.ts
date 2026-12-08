@@ -145,6 +145,23 @@ describe("edits", () => {
     expect(overwritten.qsos[1].fields.BAND).toBe("20m");
   });
 
+  it("stores a typed value in uppercase", () => {
+    const log = logWith([{ CALL: "K1A" }]);
+    const scope = new Set([log.qsos[0].id]);
+    const edited = apply(log, scope, { type: "SET_CELL", field: "CALL", value: "k1b" }).log;
+    expect(edited.qsos[0].fields.CALL).toBe("K1B");
+    const same = apply(edited, scope, { type: "SET_CELL", field: "CALL", value: "k1b" });
+    expect(same.log).toBe(edited);
+    const filled = apply(edited, scope, { type: "FILL", field: "NAME", value: "ada", onlyEmpty: false }).log;
+    expect(filled.qsos[0].fields.NAME).toBe("ADA");
+    const replaced = apply(filled, scope, {
+      type: "REPLACE", field: "NAME", find: "ADA", replace: "bob",
+    }).log;
+    expect(replaced.qsos[0].fields.NAME).toBe("BOB");
+    const lower = apply(replaced, scope, { type: "CASE", field: "NAME", mode: "LOWER" }).log;
+    expect(lower.qsos[0].fields.NAME).toBe("bob");
+  });
+
   it("deletes only the QSOs in scope", () => {
     const log = logWith([{ CALL: "K1A" }, { CALL: "K2B" }]);
     const next = apply(log, new Set([log.qsos[0].id]), { type: "DELETE" }).log;

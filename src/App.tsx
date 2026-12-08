@@ -359,6 +359,13 @@ export default function App() {
               className="cell-input"
               defaultValue={field}
               onFocus={(e) => e.currentTarget.select()}
+              onChange={(e) => {
+                const upper = e.target.value.toUpperCase();
+                if (upper === e.target.value) return;
+                const at = e.target.selectionStart;
+                e.target.value = upper;
+                if (at !== null) e.target.setSelectionRange(at, at);
+              }}
               onBlur={(e) => {
                 if (e.currentTarget.dataset.done === "1") return;
                 e.currentTarget.dataset.done = "1";
@@ -395,6 +402,13 @@ export default function App() {
               autoFocus
               className="cell-input"
               defaultValue={val}
+              onChange={(e) => {
+                const upper = e.target.value.toUpperCase();
+                if (upper === e.target.value) return;
+                const at = e.target.selectionStart;
+                e.target.value = upper;
+                if (at !== null) e.target.setSelectionRange(at, at);
+              }}
               onBlur={(e) => {
                 if (e.currentTarget.dataset.cancel === "1") {
                   setEditingCell(null);
@@ -592,7 +606,7 @@ export default function App() {
                 <input
                   placeholder="New value (e.g., EM77)"
                   value={fillValue}
-                  onChange={(e) => setFillValue(e.target.value)}
+                  onChange={(e) => setFillValue(e.target.value.toUpperCase())}
                 />
                 <label className="checkbox-label">
                   <input
@@ -620,7 +634,7 @@ export default function App() {
                 <input
                   placeholder="Replace with..."
                   value={replaceText}
-                  onChange={(e) => setReplaceText(e.target.value)}
+                  onChange={(e) => setReplaceText(e.target.value.toUpperCase())}
                 />
                 <button className="primary-btn" onClick={() => applyEdit(scopeIds(), {
                   type: "REPLACE", field: targetCol, find: findText, replace: replaceText,
@@ -668,7 +682,7 @@ export default function App() {
                   list="adif-fields"
                   placeholder="Add fields, separated by commas"
                   value={newColName}
-                  onChange={(e) => setNewColName(e.target.value)}
+                  onChange={(e) => setNewColName(e.target.value.toUpperCase())}
                 />
                 <datalist id="adif-fields">
                   {COMMON_ADIF_FIELDS.map((f) => (
@@ -687,7 +701,7 @@ export default function App() {
                 <input
                   placeholder="Clone field name"
                   value={cloneFieldName}
-                  onChange={(e) => setCloneFieldName(e.target.value)}
+                  onChange={(e) => setCloneFieldName(e.target.value.toUpperCase())}
                 />
                 <button onClick={() => {
                   const result = apply(log, new Set(), {
@@ -713,7 +727,7 @@ export default function App() {
                 <input
                   placeholder="Into field"
                   value={splitInto}
-                  onChange={(e) => setSplitInto(e.target.value)}
+                  onChange={(e) => setSplitInto(e.target.value.toUpperCase())}
                 />
                 <button onClick={() => applyEdit(scopeIds(), {
                   type: "SPLIT_FIELD", field: targetCol, separator: splitSeparator, into: splitInto,
